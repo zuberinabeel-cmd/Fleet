@@ -1,3 +1,7 @@
+// NOTE: This localStorage implementation is temporary for Sprint 0.
+// It will be replaced with API calls to the backend in subsequent sprints (S1-S5).
+// The API client is ready at frontend/src/api/client.ts
+
 const STORAGE_KEYS = {
   VEHICLES: 'fleet_vehicles',
   MAINTENANCE: 'fleet_maintenance',
