@@ -5,8 +5,10 @@ import { storage } from '@/utils/storage';
 import { calculateROI, generateMaintenanceAlerts, formatCurrency, formatNumber } from '@/utils/calculations';
 import { VehicleCard } from '@/components/vehicle-card';
 import { AddVehicleDialog } from '@/components/add-vehicle-dialog';
+import { VehicleFilters } from '@/components/vehicle-filters';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Car, DollarSign, AlertCircle, TrendingUp } from 'lucide-react';
+import { Car, DollarSign, AlertCircle, TrendingUp, Wrench, Receipt } from 'lucide-react';
 
 const Index = () => {
   const navigate = useNavigate();
@@ -15,6 +17,10 @@ const Index = () => {
   const [earnings, setEarnings] = useState<UsageEarnings[]>([]);
   const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
   const [roiMetrics, setRoiMetrics] = useState<Map<string, ROIMetrics>>(new Map());
+  
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('active');
+  const [makeFilter, setMakeFilter] = useState('all');
 
   useEffect(() => {
     loadData();
@@ -61,11 +67,25 @@ const Index = () => {
     loadData();
   };
 
+  const filteredVehicles = vehicles.filter(vehicle => {
+    const matchesSearch = 
+      vehicle.vin.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      vehicle.make.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      vehicle.model.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesStatus = statusFilter === 'all' || vehicle.status === statusFilter;
+    const matchesMake = makeFilter === 'all' || vehicle.make === makeFilter;
+    
+    return matchesSearch && matchesStatus && matchesMake;
+  });
+
   const activeVehicles = vehicles.filter(v => v.status === 'active');
   const totalFleetValue = activeVehicles.reduce((sum, v) => sum + v.purchasePrice, 0);
   const totalEarnings = earnings.reduce((sum, e) => sum + e.netEarnings, 0);
   const totalMaintenanceCosts = maintenanceEvents.reduce((sum, m) => sum + m.cost, 0);
   const overdueAlerts = alerts.filter(a => a.status === 'overdue').length;
+  
+  const availableMakes = Array.from(new Set(vehicles.map(v => v.make))).sort();
 
   return (
     <div className="min-h-screen bg-background">
@@ -79,7 +99,7 @@ const Index = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card>
+          <Card className="cursor-pointer hover:shadow-lg transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Total Vehicles</CardTitle>
               <Car className="h-4 w-4 text-muted-foreground" />
@@ -90,7 +110,7 @@ const Index = () => {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="cursor-pointer hover:shadow-lg transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Fleet Value</CardTitle>
               <DollarSign className="h-4 w-4 text-muted-foreground" />
@@ -101,7 +121,10 @@ const Index = () => {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card 
+            className="cursor-pointer hover:shadow-lg transition-shadow"
+            onClick={() => navigate('/fleet-earnings')}
+          >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Total Earnings</CardTitle>
               <TrendingUp className="h-4 w-4 text-muted-foreground" />
@@ -112,7 +135,10 @@ const Index = () => {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card 
+            className="cursor-pointer hover:shadow-lg transition-shadow"
+            onClick={() => navigate('/fleet-maintenance')}
+          >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Maintenance Alerts</CardTitle>
               <AlertCircle className="h-4 w-4 text-muted-foreground" />
@@ -124,21 +150,52 @@ const Index = () => {
           </Card>
         </div>
 
-        {activeVehicles.length === 0 ? (
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => navigate('/fleet-maintenance')}>
+            <Wrench className="mr-2 h-4 w-4" />
+            View All Maintenance
+          </Button>
+          <Button variant="outline" onClick={() => navigate('/fleet-earnings')}>
+            <Receipt className="mr-2 h-4 w-4" />
+            View All Earnings
+          </Button>
+        </div>
+
+        <VehicleFilters
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          makeFilter={makeFilter}
+          onMakeFilterChange={setMakeFilter}
+          availableMakes={availableMakes}
+        />
+
+        {filteredVehicles.length === 0 ? (
           <Card className="p-12">
             <div className="text-center space-y-4">
               <Car className="h-16 w-16 mx-auto text-muted-foreground" />
               <div>
-                <h3 className="text-xl font-semibold">No vehicles yet</h3>
-                <p className="text-muted-foreground">Add your first vehicle to start tracking your fleet</p>
+                <h3 className="text-xl font-semibold">
+                  {vehicles.length === 0 ? 'No vehicles yet' : 'No vehicles match your filters'}
+                </h3>
+                <p className="text-muted-foreground">
+                  {vehicles.length === 0 
+                    ? 'Add your first vehicle to start tracking your fleet'
+                    : 'Try adjusting your search or filters'
+                  }
+                </p>
               </div>
             </div>
           </Card>
         ) : (
           <div>
-            <h2 className="text-2xl font-bold mb-4">Your Fleet</h2>
+            <h2 className="text-2xl font-bold mb-4">
+              {statusFilter === 'active' ? 'Active Fleet' : statusFilter === 'archived' ? 'Archived Vehicles' : 'All Vehicles'}
+              {' '}({filteredVehicles.length})
+            </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {activeVehicles.map(vehicle => {
+              {filteredVehicles.map(vehicle => {
                 const vehicleAlerts = alerts.filter(a => a.vehicleId === vehicle.id);
                 const roi = roiMetrics.get(vehicle.id) || {
                   vehicleId: vehicle.id,

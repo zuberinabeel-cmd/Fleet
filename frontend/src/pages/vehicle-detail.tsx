@@ -12,6 +12,10 @@ import { MaintenanceAlertBadge } from '@/components/maintenance-alert-badge';
 import { AddMaintenanceDialog } from '@/components/add-maintenance-dialog';
 import { AddEarningsDialog } from '@/components/add-earnings-dialog';
 import { EditVehicleDialog } from '@/components/edit-vehicle-dialog';
+import { EditMaintenanceDialog } from '@/components/edit-maintenance-dialog';
+import { DeleteMaintenanceDialog } from '@/components/delete-maintenance-dialog';
+import { DeleteVehicleDialog } from '@/components/delete-vehicle-dialog';
+import { ExportDataDialog } from '@/components/export-data-dialog';
 
 const VehicleDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -66,6 +70,24 @@ const VehicleDetail = () => {
     loadVehicleData();
   };
 
+  const handleUpdateMaintenance = (eventId: string, updatedData: Partial<MaintenanceEvent>) => {
+    const allMaintenance = storage.getMaintenanceEvents();
+    const updated = allMaintenance.map(event => 
+      event.id === eventId 
+        ? { ...event, ...updatedData, updatedAt: new Date().toISOString() }
+        : event
+    );
+    storage.saveMaintenanceEvents(updated);
+    loadVehicleData();
+  };
+
+  const handleDeleteMaintenance = (eventId: string) => {
+    const allMaintenance = storage.getMaintenanceEvents();
+    const updated = allMaintenance.filter(event => event.id !== eventId);
+    storage.saveMaintenanceEvents(updated);
+    loadVehicleData();
+  };
+
   const handleAddEarnings = (earningsData: Omit<UsageEarnings, 'id' | 'createdAt' | 'netEarnings'>) => {
     const netEarnings = earningsData.grossEarnings - earningsData.turoFees;
     const newEarnings: UsageEarnings = {
@@ -96,6 +118,30 @@ const VehicleDetail = () => {
     loadVehicleData();
   };
 
+  const handleArchiveVehicle = () => {
+    if (!vehicle) return;
+    handleUpdateVehicle({ status: 'archived' });
+    navigate('/');
+  };
+
+  const handleDeleteVehicle = () => {
+    if (!vehicle) return;
+    
+    const vehicles = storage.getVehicles();
+    const updated = vehicles.filter(v => v.id !== vehicle.id);
+    storage.saveVehicles(updated);
+    
+    const allMaintenance = storage.getMaintenanceEvents();
+    const updatedMaintenance = allMaintenance.filter(m => m.vehicleId !== vehicle.id);
+    storage.saveMaintenanceEvents(updatedMaintenance);
+    
+    const allEarnings = storage.getEarnings();
+    const updatedEarnings = allEarnings.filter(e => e.vehicleId !== vehicle.id);
+    storage.saveEarnings(updatedEarnings);
+    
+    navigate('/');
+  };
+
   if (!vehicle) {
     return <div>Loading...</div>;
   }
@@ -111,12 +157,30 @@ const VehicleDetail = () => {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="flex-1">
-            <h1 className="text-3xl font-bold">
-              {vehicle.year} {vehicle.make} {vehicle.model}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-3xl font-bold">
+                {vehicle.year} {vehicle.make} {vehicle.model}
+              </h1>
+              {vehicle.status === 'archived' && (
+                <Badge variant="secondary">Archived</Badge>
+              )}
+            </div>
             <p className="text-muted-foreground">VIN: {vehicle.vin}</p>
           </div>
-          <EditVehicleDialog vehicle={vehicle} onUpdate={handleUpdateVehicle} />
+          <div className="flex gap-2">
+            <ExportDataDialog 
+              vehicle={vehicle} 
+              maintenanceEvents={maintenanceEvents}
+              earnings={earnings}
+            />
+            <EditVehicleDialog vehicle={vehicle} onUpdate={handleUpdateVehicle} />
+            {vehicle.status === 'active' && (
+              <DeleteVehicleDialog 
+                onArchive={handleArchiveVehicle}
+                onDelete={handleDeleteVehicle}
+              />
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -257,7 +321,16 @@ const VehicleDetail = () => {
                                 </div>
                               )}
                             </div>
-                            <div className="font-medium">{formatCurrency(event.cost)}</div>
+                            <div className="flex items-center gap-2">
+                              <div className="font-medium">{formatCurrency(event.cost)}</div>
+                              <EditMaintenanceDialog 
+                                event={event}
+                                onUpdate={(data) => handleUpdateMaintenance(event.id, data)}
+                              />
+                              <DeleteMaintenanceDialog 
+                                onDelete={() => handleDeleteMaintenance(event.id)}
+                              />
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -285,6 +358,7 @@ const VehicleDetail = () => {
                     {earnings
                       .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
                       .map(earning => (
+                        
                         <div key={earning.id} className="p-3 border rounded-lg">
                           <div className="flex items-start justify-between">
                             <div className="flex-1">
