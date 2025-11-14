@@ -6,9 +6,13 @@ import { calculateROI, generateMaintenanceAlerts, formatCurrency, formatNumber }
 import { VehicleCard } from '@/components/vehicle-card';
 import { AddVehicleDialog } from '@/components/add-vehicle-dialog';
 import { VehicleFilters } from '@/components/vehicle-filters';
+import { BulkMileageUpdateDialog } from '@/components/bulk-mileage-update-dialog';
+import { ExportFleetDataDialog } from '@/components/export-fleet-data-dialog';
+import { ROIComparisonDialog } from '@/components/roi-comparison-dialog';
+import { RestoreArchivedDialog } from '@/components/restore-archived-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Car, DollarSign, AlertCircle, TrendingUp, Wrench, Receipt } from 'lucide-react';
+import { Car, DollarSign, AlertCircle, TrendingUp, Wrench, Receipt, BarChart3 } from 'lucide-react';
 
 const Index = () => {
   const navigate = useNavigate();
@@ -67,6 +71,36 @@ const Index = () => {
     loadData();
   };
 
+  const handleBulkMileageUpdate = (updates: { vehicleId: string; newMileage: number }[]) => {
+    const updatedVehicles = vehicles.map(vehicle => {
+      const update = updates.find(u => u.vehicleId === vehicle.id);
+      if (update) {
+        return {
+          ...vehicle,
+          currentMileage: update.newMileage,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      return vehicle;
+    });
+    
+    setVehicles(updatedVehicles);
+    storage.saveVehicles(updatedVehicles);
+    loadData();
+  };
+
+  const handleRestoreVehicle = (vehicleId: string) => {
+    const updatedVehicles = vehicles.map(vehicle => 
+      vehicle.id === vehicleId 
+        ? { ...vehicle, status: 'active' as const, updatedAt: new Date().toISOString() }
+        : vehicle
+    );
+    
+    setVehicles(updatedVehicles);
+    storage.saveVehicles(updatedVehicles);
+    loadData();
+  };
+
   const filteredVehicles = vehicles.filter(vehicle => {
     const matchesSearch = 
       vehicle.vin.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -80,6 +114,7 @@ const Index = () => {
   });
 
   const activeVehicles = vehicles.filter(v => v.status === 'active');
+  const archivedVehicles = vehicles.filter(v => v.status === 'archived');
   const totalFleetValue = activeVehicles.reduce((sum, v) => sum + v.purchasePrice, 0);
   const totalEarnings = earnings.reduce((sum, e) => sum + e.netEarnings, 0);
   const totalMaintenanceCosts = maintenanceEvents.reduce((sum, m) => sum + m.cost, 0);
@@ -95,7 +130,9 @@ const Index = () => {
             <h1 className="text-3xl font-bold">Fleet Management Dashboard</h1>
             <p className="text-muted-foreground">Manage your Turo rental fleet</p>
           </div>
-          <AddVehicleDialog onAdd={handleAddVehicle} />
+          <div className="flex gap-2">
+            <AddVehicleDialog onAdd={handleAddVehicle} />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -150,7 +187,7 @@ const Index = () => {
           </Card>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => navigate('/fleet-maintenance')}>
             <Wrench className="mr-2 h-4 w-4" />
             View All Maintenance
@@ -159,6 +196,23 @@ const Index = () => {
             <Receipt className="mr-2 h-4 w-4" />
             View All Earnings
           </Button>
+          <Button variant="outline" onClick={() => navigate('/fleet-reports')}>
+            <BarChart3 className="mr-2 h-4 w-4" />
+            Fleet Reports
+          </Button>
+          <BulkMileageUpdateDialog vehicles={activeVehicles} onUpdate={handleBulkMileageUpdate} />
+          <ExportFleetDataDialog 
+            vehicles={vehicles}
+            maintenanceEvents={maintenanceEvents}
+            earnings={earnings}
+          />
+          <ROIComparisonDialog vehicles={activeVehicles} roiMetrics={roiMetrics} />
+          {archivedVehicles.length > 0 && (
+            <RestoreArchivedDialog 
+              archivedVehicles={archivedVehicles}
+              onRestore={handleRestoreVehicle}
+            />
+          )}
         </div>
 
         <VehicleFilters
